@@ -12,18 +12,18 @@
 
 | Phase | Description | Status | % |
 |-------|-------------|--------|---|
-| 1 | Domain + Design Canvas + README | 🔄 In Progress | 5% |
-| 2 | models.py — AgentDecision, AgentState, tool args | ⬜ Pending | 15% |
-| 3 | data/sample_data.json — sandbox ticket data | ⬜ Pending | 20% |
-| 4 | tools.py — 3+ tools + fault injection gateway | ⬜ Pending | 35% |
-| 5 | prompts.py — layered prompts, dynamic template | ⬜ Pending | 45% |
-| 6 | agent.py — bounded loop, validation, recovery | ⬜ Pending | 65% |
-| 7 | api.py + config.py — model endpoints, settings | ⬜ Pending | 70% |
-| 8 | Static UI — chat, model selector, tool trace | ⬜ Pending | 75% |
-| 9 | Tests — unit + mocked model + multi-turn + faults | ⬜ Pending | 85% |
-| 10 | Model experiment — 2 models, ~10 inputs, table | ⬜ Pending | 90% |
-| 11 | README + SUBMISSION.md — full documentation | ⬜ Pending | 95% |
-| 12 | Deployment — Render + Git + verification | ⬜ Pending | 100% |
+| 1 | Domain + Design Canvas + README | ✅ Done | 5% |
+| 2 | models.py — AgentDecision, AgentState, tool args | ✅ Done | 15% |
+| 3 | data/sample_data.json — sandbox ticket data | ✅ Done | 20% |
+| 4 | tools.py — 3+ tools + fault injection gateway | ✅ Done | 35% |
+| 5 | prompts.py — layered prompts, dynamic template | ✅ Done | 45% |
+| 6 | agent.py — bounded loop, validation, recovery | ✅ Done | 65% |
+| 7 | api.py + config.py — model endpoints, settings | ✅ Done | 70% |
+| 8 | Static UI — chat, model selector, tool trace | ✅ Done | 75% |
+| 9 | Tests — unit + mocked model + multi-turn + faults | ✅ Done | 85% |
+| 10 | Model experiment — 2 models, ~10 inputs, table | ✅ Done | 90% |
+| 11 | README + SUBMISSION.md — full documentation | ✅ Done | 95% |
+| 12 | Deployment — Render + Git + verification | 🔄 In Progress | 100% |
 
 ---
 

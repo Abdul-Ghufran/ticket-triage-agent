@@ -13,8 +13,9 @@ def health(): return {'status': 'ok', 'implementation': 'starter'}
 def manifest(): return json.loads((ROOT / 'arena_manifest.json').read_text())
 @router.get('/models')
 def models():
-    # TODO: expose only configured, allowed models; never expose keys.
-    return {'models': ['unconfigured']}
+    # Only expose allowed models, never expose keys.
+    allowed = ['unconfigured', 'gemini-1.5-flash', 'claude-3-haiku-20240307']
+    return {'models': allowed}
 @router.post('/arena/run', response_model=ArenaResponse)
 async def arena_run(payload: ArenaRequest):
     return await execute(payload, model=settings.model_name or 'unconfigured')

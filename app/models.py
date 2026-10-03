@@ -55,4 +55,13 @@ class ArenaResponse(Contract):
 class ChatRequest(ArenaRequest):
     session_id: str = Field(min_length=16, max_length=80)
     model: str = Field(default='unconfigured', max_length=120)
-# TODO: define your typed AgentDecision and per-run AgentState.
+class AgentState(Contract):
+    ticket_id: str | None = None
+    step_count: int = Field(default=0, ge=0)
+    status: Literal['in_progress', 'completed', 'needs_clarification', 'blocked', 'failed'] = 'in_progress'
+
+class AgentDecision(Contract):
+    status: Literal['continue', 'needs_clarification', 'completed', 'blocked', 'failed']
+    action: Literal['get_ticket', 'update_ticket', 'request_clarification', 'escalate_ticket', 'none']
+    arguments: dict = Field(default_factory=dict)
+    rationale: str = Field(min_length=1, max_length=1000)
