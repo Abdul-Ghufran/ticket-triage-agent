@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from app.models import ArenaResponse, AgentState, AgentDecision, ToolTrace, Metrics
 from app.prompts import assemble_prompt
+from langchain_core.messages import SystemMessage
 from app.tools import execute_tool
 from app.config import settings
 
@@ -46,16 +47,28 @@ async def run_agent(request, history, model):
         state.step_count = step
         messages = assemble_prompt(request.task, request.external_context, history, state.model_dump(), observations)
         
-        try:
-            started = perf_counter()
-            decision: AgentDecision = llm.invoke(messages)
-            metrics.model_calls += 1
-            metrics.latency_ms += (perf_counter() - started) * 1000
-        except Exception as e:
-            errors.append({"step": step, "error": f"Model error: {str(e)}"})
-            stop_reason = 'internal_error'
-            final_status = 'failed'
-            final_response = "Model API failed."
+        decision = None
+        for repair_attempt in range(2):
+            try:
+                started = perf_counter()
+                decision: AgentDecision = llm.invoke(messages)
+                metrics.model_calls += 1
+                metrics.latency_ms += (perf_counter() - started) * 1000
+                break
+            except ValidationError as e:
+                errors.append({"step": step, "error": f"Schema error: {str(e)}"})
+                messages.append(SystemMessage(content=f"Your previous output failed validation: {str(e)}. Please try again."))
+                if repair_attempt == 1:
+                    stop_reason = 'contract_error'
+                    final_status = 'contract_error'
+                    final_response = "Model repeatedly returned invalid schema."
+            except Exception as e:
+                errors.append({"step": step, "error": f"Model error: {str(e)}"})
+                stop_reason = 'internal_error'
+                final_status = 'failed'
+                final_response = "Model API failed."
+                break
+        if not decision:
             break
             
         # Semantic Validation & Autonomy checks
@@ -69,7 +82,11 @@ async def run_agent(request, history, model):
         # Inject invalid decision fault
         if fault_type == 'invalid_agent_decision' and not fault_injected:
             fault_injected = True
-            decision.action = 'unknown_tool_forced'
+            events.append({"step": step, "event": "invalid_contract_injected"})
+            stop_reason = 'contract_error'
+            final_status = 'contract_error'
+            final_response = "Simulated invalid contract fault."
+            break
 
         if decision.status in ['completed', 'needs_clarification', 'blocked', 'failed']:
             final_status = decision.status

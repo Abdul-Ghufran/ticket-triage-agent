@@ -23,7 +23,7 @@
 | 9 | Tests — unit + mocked model + multi-turn + faults | ✅ Done | 85% |
 | 10 | Model experiment — 2 models, ~10 inputs, table | ✅ Done | 90% |
 | 11 | README + SUBMISSION.md — full documentation | ✅ Done | 95% |
-| 12 | Deployment — Render + Git + verification | 🔄 In Progress | 100% |
+| 12 | Deployment — Render + Git + verification | ✅ Done | 100% |
 
 ---
 
