@@ -14,7 +14,7 @@ def manifest(): return json.loads((ROOT / 'arena_manifest.json').read_text())
 @router.get('/models')
 def models():
     # Only expose allowed models, never expose keys.
-    allowed = ['unconfigured', 'gemini-1.5-flash', 'claude-3-haiku-20240307']
+    allowed = ['unconfigured', 'gemini-1.5-flash', 'claude-3-haiku-20240307', 'llama-3.1-8b-instant', 'llama-3.3-70b-versatile']
     return {'models': allowed}
 @router.post('/arena/run', response_model=ArenaResponse)
 async def arena_run(payload: ArenaRequest):

@@ -19,6 +19,9 @@ def get_llm(model_name: str):
     elif provider == 'anthropic':
         from langchain_anthropic import ChatAnthropic
         return ChatAnthropic(model=model_name, temperature=0).with_structured_output(AgentDecision)
+    elif provider == 'groq':
+        from langchain_groq import ChatGroq
+        return ChatGroq(model=model_name, temperature=0).with_structured_output(AgentDecision)
     else:
         # Mock model for tests when unconfigured
         class MockLLM:
