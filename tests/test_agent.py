@@ -200,6 +200,19 @@ class MemoryAndHttpTests(unittest.TestCase):
             self.assertEqual(client.delete(f'/chat/{session_id}').json(), {'status': 'cleared'})
             self.assertEqual(client.app.state.memory.get(session_id), [])
 
+    def test_arena_route_falls_back_from_retired_saved_model(self):
+        llm = ScriptedLLM([decision('completed', rationale='Fallback model completed the request.')])
+        with (
+            patch.dict(os.environ, {'GROQ_API_KEY': 'test-key'}),
+            patch('app.api.settings.model_name', 'llama-3.3-70b-versatile'),
+            patch('app.agent.get_llm', return_value=llm) as get_llm,
+            TestClient(app) as client,
+        ):
+            result = client.post('/arena/run', json={'task': 'Read ticket T-1001.'})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()['status'], 'completed')
+        get_llm.assert_called_once_with(MODEL)
+
     def test_two_turn_clarification_preserves_goal_and_routes_ticket(self):
         llm = ScriptedLLM([
             decision('needs_clarification', rationale='What is the ticket ID?'),
