@@ -18,8 +18,8 @@ log = logging.getLogger('agent')
 MODEL_PROVIDERS = {
     'gemini-3.8-flash': 'google',
     'claude-haiku-4-5-20251001': 'anthropic',
-    'llama-3.1-8b-instant': 'groq',
-    'llama-3.3-70b-versatile': 'groq',
+    'openai/gpt-oss-20b': 'groq',
+    'openai/gpt-oss-120b': 'groq',
 }
 
 PROVIDER_KEYS = {

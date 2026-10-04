@@ -41,7 +41,7 @@ locally or to the Render service's secret environment settings:
 |---|---|---|
 | Google | `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) | `gemini-3.8-flash` |
 | Anthropic | `ANTHROPIC_API_KEY` | `claude-haiku-4-5-20251001` |
-| Groq | `GROQ_API_KEY` | `llama-3.1-8b-instant`, `llama-3.3-70b-versatile` |
+| Groq | `GROQ_API_KEY` | `openai/gpt-oss-20b`, `openai/gpt-oss-120b` |
 
 `GET /models` only lists model IDs whose provider key is present. Set `MODEL_NAME`
 to one of those IDs to configure the default model used by `/arena/run`. The chat
