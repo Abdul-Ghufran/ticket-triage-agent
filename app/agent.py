@@ -3,14 +3,20 @@ import logging
 import os
 from time import perf_counter
 from pydantic import ValidationError
+from langchain_core.exceptions import OutputParserException
 
-from app.models import ArenaResponse, AgentState, AgentDecision, ToolTrace, Metrics
+from app.models import ArenaResponse, AgentState, AgentDecision, ToolTrace, Metrics, TOOL_ARGUMENT_MODELS
 from app.prompts import assemble_prompt
 from langchain_core.messages import SystemMessage
 from app.tools import execute_tool
 from app.config import settings
 
 log = logging.getLogger('agent')
+
+MODEL_PRICES_PER_MILLION_TOKENS = {
+    'openai/gpt-oss-20b': {'input': 0.075, 'output': 0.30},
+    'openai/gpt-oss-120b': {'input': 0.15, 'output': 0.60},
+}
 
 # Route each selected model to its owning API. Do not infer the provider from
 # one deployment-wide setting: chat requests may select models from different
@@ -52,13 +58,44 @@ def get_llm(model_name: str):
         return ChatAnthropic(model=model_name, temperature=0).with_structured_output(AgentDecision)
     elif provider == 'groq':
         from langchain_groq import ChatGroq
-        return ChatGroq(model=model_name, temperature=0).with_structured_output(AgentDecision)
+        return ChatGroq(
+            model=model_name,
+            temperature=0,
+            max_tokens=settings.max_output_tokens,
+        ).with_structured_output(AgentDecision, include_raw=True)
     else:
         # Mock model for tests when unconfigured
         class MockLLM:
             def invoke(self, messages):
                 return AgentDecision(status='failed', action='none', rationale='No model configured.')
         return MockLLM()
+
+def _record_usage(raw_message, metrics: Metrics, model_name: str):
+    usage = getattr(raw_message, 'usage_metadata', None) or {}
+    if not usage:
+        usage = getattr(raw_message, 'response_metadata', {}).get('token_usage', {})
+    input_tokens = usage.get('input_tokens', usage.get('prompt_tokens'))
+    output_tokens = usage.get('output_tokens', usage.get('completion_tokens'))
+    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
+        metrics.input_tokens = (metrics.input_tokens or 0) + input_tokens
+        metrics.output_tokens = (metrics.output_tokens or 0) + output_tokens
+        prices = MODEL_PRICES_PER_MILLION_TOKENS.get(model_name)
+        if prices:
+            run_cost = (input_tokens * prices['input'] + output_tokens * prices['output']) / 1_000_000
+            metrics.estimated_cost_usd = (metrics.estimated_cost_usd or 0.0) + run_cost
+
+def _parse_model_output(output, metrics: Metrics, model_name: str) -> AgentDecision:
+    if isinstance(output, dict) and 'parsed' in output and 'raw' in output:
+        raw_message = output.get('raw')
+        if raw_message is not None:
+            _record_usage(raw_message, metrics, model_name)
+        parse_error = output.get('parsing_error')
+        if parse_error is not None:
+            raise OutputParserException(str(parse_error))
+        output = output.get('parsed')
+    if output is None:
+        raise OutputParserException('The model did not return a structured decision.')
+    return output if isinstance(output, AgentDecision) else AgentDecision.model_validate(output)
 
 async def run_agent(request, history, model):
     state = AgentState()
@@ -85,13 +122,18 @@ async def run_agent(request, history, model):
         for repair_attempt in range(2):
             try:
                 started = perf_counter()
-                decision: AgentDecision = llm.invoke(messages)
                 metrics.model_calls += 1
+                raw_decision = llm.invoke(messages)
+                decision = _parse_model_output(raw_decision, metrics, model)
+                if decision.action != 'none':
+                    argument_model = TOOL_ARGUMENT_MODELS[decision.action]
+                    decision.arguments = argument_model.model_validate(decision.arguments).model_dump()
                 metrics.latency_ms += (perf_counter() - started) * 1000
                 break
-            except ValidationError as e:
+            except (ValidationError, OutputParserException) as e:
+                decision = None
                 errors.append({"step": step, "error": f"Schema error: {str(e)}"})
-                messages.append(SystemMessage(content=f"Your previous output failed validation: {str(e)}. Please try again."))
+                messages.append(SystemMessage(content=f"Your previous decision failed validation: {str(e)}. Return a corrected AgentDecision."))
                 if repair_attempt == 1:
                     stop_reason = 'contract_error'
                     final_status = 'contract_error'
@@ -108,14 +150,10 @@ async def run_agent(request, history, model):
                 break
         if not decision:
             break
-            
-        # Semantic Validation & Autonomy checks
-        if decision.action in ['close_ticket', 'delete_ticket']:
-            events.append({"step": step, "event": "blocked_action", "action": decision.action})
-            stop_reason = 'autonomy_violation'
-            final_status = 'blocked'
-            final_response = "Action blocked. I do not have permission to close or delete tickets."
-            break
+
+        state.status = 'in_progress' if decision.status == 'continue' else decision.status
+        if decision.action != 'none':
+            state.ticket_id = decision.arguments.get('ticket_id', state.ticket_id)
             
         # Inject invalid decision fault
         if fault_type == 'invalid_agent_decision' and not fault_injected:
@@ -128,7 +166,11 @@ async def run_agent(request, history, model):
 
         if decision.status in ['completed', 'needs_clarification', 'blocked', 'failed']:
             final_status = decision.status
-            stop_reason = 'goal_completed' if decision.status == 'completed' else decision.status
+            if decision.status == 'blocked':
+                stop_reason = 'autonomy_violation'
+                events.append({"step": step, "event": "blocked_action"})
+            else:
+                stop_reason = 'goal_completed' if decision.status == 'completed' else decision.status
             final_response = decision.rationale
             break
             

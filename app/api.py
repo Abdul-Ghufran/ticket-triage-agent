@@ -10,7 +10,7 @@ router = APIRouter()
 @router.get('/')
 def index(): return FileResponse(ROOT / 'app/static/index.html')
 @router.get('/health')
-def health(): return {'status': 'ok', 'implementation': 'starter'}
+def health(): return {'status': 'ok', 'implementation': 'TicketTriage'}
 @router.get('/arena/manifest')
 def manifest(): return json.loads((ROOT / 'arena_manifest.json').read_text())
 @router.get('/models')

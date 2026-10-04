@@ -1,11 +1,7 @@
-"""TODO: implement at least three meaningful sandbox actions.
-Use ordinary functions or LangChain tools. Declare typed inputs and outputs.
-Validate business rules before mutation. Route execution through one gateway
-so the first matching operation can receive the requested Arena fault.
-Implement bounded recovery, not hard-coded responses to test sentences.
-"""
+"""Sandbox ticket actions and the shared fault-injection gateway."""
 import json
 import asyncio
+import inspect
 from pathlib import Path
 from app.config import ROOT
 
@@ -75,7 +71,7 @@ async def execute_tool(tool_name: str, arguments: dict, fault_type: str) -> tupl
         
     try:
         func = TOOLS[tool_name]
-        if asyncio.iscoroutinefunction(func):
+        if inspect.iscoroutinefunction(func):
             res = await func(**arguments)
         else:
             res = func(**arguments)

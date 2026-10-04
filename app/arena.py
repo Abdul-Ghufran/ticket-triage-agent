@@ -18,6 +18,7 @@ async def execute(request, history=None, model='unconfigured'):
         result = ArenaResponse(request_id=request.request_id, status='budget_exceeded',
             final_response='The run timed out.', stop_reason='time_budget_reached')
     except Exception:
+        log.exception('Arena run failed (request_id=%s)', request.request_id)
         result = ArenaResponse(request_id=request.request_id, status='failed',
             final_response='The run stopped due to an internal error.', stop_reason='internal_error')
     result.metrics.latency_ms = (perf_counter() - started) * 1000
