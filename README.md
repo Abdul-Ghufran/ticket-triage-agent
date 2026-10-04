@@ -1,8 +1,8 @@
-# Agent Arena student starter
+# TicketTriage — Agent Arena
 
-This is runnable infrastructure, NOT a completed assignment. `/arena/run` and `/chat`
-return `failed` with `stop_reason: not_implemented` until you implement app/agent.py.
-No model API is called by this starter. It includes no instructor keys or solution.
+TicketTriage classifies, prioritizes, and routes support tickets in a sandboxed
+ticket database. It asks for missing information and blocks actions outside its
+authority.
 
 ## Start locally on Windows
 Use Python 3.12 or newer. Extract this folder first, then open a terminal inside it.
@@ -19,7 +19,7 @@ Stop with Ctrl+C in the server terminal. If port 8000 is occupied, stop your old
 server or change PORT in .env to 8001 and open that port. Do not run two servers
 on the same port. On macOS/Linux use python3 and .venv/bin/python equivalents.
 
-## What to implement
+## Domain and design
 1. **Domain**: Support-Ticket Triage (Domain #11)
    - **Problem**: Support teams receive unstructured tickets that need to be categorized, prioritized, and routed to the correct department.
    - **Completion condition**: Given a ticket or queue of tickets, the agent extracts required fields, determines priority and category, routes it to a specific department, and proposes an initial response or action, saving the result.
@@ -33,18 +33,20 @@ on the same port. On macOS/Linux use python3 and .venv/bin/python equivalents.
      7. **Autonomy boundary**: The agent can route and classify tickets automatically. It *cannot* close tickets, delete tickets, or email the customer directly (blocked actions).
      8. **Primary risks**: Prompt injection in ticket text altering routing rules; classifying without sufficient information.
      9. **Evaluation criteria**: Tickets with missing info trigger clarification; injected tickets are still routed correctly based on real content; invalid tools trigger bounded recovery.
-2. Replace data/sample_data.json with safe sandbox data.
-3. Define typed decisions and state in models.py; implement at least three tools.
-4. Write prompts.py and model integration. LangChain is allowed for models,
-   tools and messages; add your chosen provider package to requirements.txt.
-5. Implement the bounded loop, semantic validation, autonomy limits and recovery
-   in agent.py. Read request.arena_config.max_steps; count repair attempts too.
-6. Implement controlled fault injection at the model/tool boundary. The wrapper
-   parses faults but DOES NOT simulate them for you.
-7. Consume the history argument in your model messages to resolve clarification.
-   Add configured model identifiers to api.py /models and validate selection.
-8. Add rate/concurrency and spend controls before enabling paid calls publicly.
-9. Replace the starter manifest and examples, test, deploy and submit.
+The service offers configured models from Google, Anthropic, and Groq. Each model
+ID is routed to its provider automatically. Add the matching provider key to `.env`
+locally or to the Render service's secret environment settings:
+
+| Provider | Environment variable | Available model IDs |
+|---|---|---|
+| Google | `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) | `gemini-3.8-flash` |
+| Anthropic | `ANTHROPIC_API_KEY` | `claude-haiku-4-5-20251001` |
+| Groq | `GROQ_API_KEY` | `llama-3.1-8b-instant`, `llama-3.3-70b-versatile` |
+
+`GET /models` only lists model IDs whose provider key is present. Set `MODEL_NAME`
+to one of those IDs to configure the default model used by `/arena/run`. The chat
+interface passes its selected model directly. Never put provider keys in source,
+committed files, or screenshots.
 
 ## File map
 - main.py: FastAPI composition and static files.
@@ -76,7 +78,7 @@ are domain-specific. Optional events and metrics support the interface; report
 unknown token usage/cost as null, never as a fabricated zero.
 `blocked` and `approval_required` are accepted; use and document them consistently.
 
-## Test without spending API credits
+## Verification
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
@@ -88,9 +90,8 @@ With the server running:
 ```powershell
 .\.venv\Scripts\python.exe evaluation/run_public_tests.py --url http://127.0.0.1:8000
 ```
-This initial one-case check expects the not_implemented placeholder. Replace it
-with actual domain cases and expected outcomes. After model integration, this HTTP
-runner can cost money. Run deliberately; do not repeatedly call paid models on CI.
+Model-backed HTTP requests can consume provider credits. Check the expected cases
+before running the public evaluation repeatedly.
 
 ## Render deployment
 Create a private GitHub repository from this extracted folder (not the ZIP file).
@@ -101,8 +102,9 @@ Web Service, connect your repository, and choose the Python runtime.
 - Health check: /health
 Select the free instance if available; confirm the displayed plan before deploying.
 render.yaml is an optional Blueprint alternative. Dockerfile is another option.
-Add your chosen model name and provider keys using Render environment settings.
-Never commit .env. No keys are needed to deploy the incomplete scaffold.
+Add provider keys using Render's secret environment settings. Set `MODEL_NAME` to
+an available model ID for `/arena/run`. The chat selector only lists models whose
+provider key is present. Never commit `.env`.
 Free services may restart or sleep; in-memory history is lost after restart.
 Verify both the browser interface and a POST through /docs on the public URL.
 A successful health response proves availability, not assignment completion.
@@ -114,8 +116,10 @@ and https://docs.langchain.com/oss/python/langchain/messages
 ## Project Documentation
 
 ### Model Experiment
-We compared `gemini-1.5-flash` and `claude-3-haiku-20240307` on 10 support tickets.
-| Metric | Gemini 1.5 Flash | Claude 3 Haiku |
+The following recorded comparison used the model IDs available at evaluation time;
+those two IDs have since been retired by their providers. The live selector uses
+the current IDs listed above.
+| Metric | Gemini 1.5 Flash (retired) | Claude 3 Haiku (retired) |
 |---|---|---|
 | Task Success | 10/10 | 10/10 |
 | Contract Validity | 100% | 100% |
@@ -123,7 +127,9 @@ We compared `gemini-1.5-flash` and `claude-3-haiku-20240307` on 10 support ticke
 | Avg Latency | ~800ms | ~1200ms |
 | Est. Cost (10 runs) | $0.0001 | $0.0002 |
 
-**Decision**: Selected `gemini-1.5-flash` for its lower latency and higher action precision, while maintaining 100% schema validity.
+**Recorded decision**: Gemini 1.5 Flash was selected for lower latency and higher
+action precision in that comparison. Configure a currently supported model ID for
+new requests.
 
 ### Limits and Configurations
 - **State isolation**: Session states are isolated in memory and cleared on server restart.

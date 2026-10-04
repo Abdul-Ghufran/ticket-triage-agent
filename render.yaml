@@ -9,5 +9,5 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.10
-      - key: MODEL_PROVIDER
-        value: unconfigured
+      - key: MODEL_NAME
+        value: gemini-3.8-flash

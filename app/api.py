@@ -1,9 +1,11 @@
 import json
+import os
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import FileResponse
 from app.config import ROOT, settings
 from app.models import ArenaRequest, ArenaResponse, ChatRequest
 from app.arena import execute
+from app.agent import MODEL_PROVIDERS, PROVIDER_KEYS
 router = APIRouter()
 @router.get('/')
 def index(): return FileResponse(ROOT / 'app/static/index.html')
@@ -13,12 +15,21 @@ def health(): return {'status': 'ok', 'implementation': 'starter'}
 def manifest(): return json.loads((ROOT / 'arena_manifest.json').read_text())
 @router.get('/models')
 def models():
-    # Only expose allowed models, never expose keys.
-    allowed = ['unconfigured', 'gemini-1.5-flash', 'claude-3-haiku-20240307', 'llama-3.1-8b-instant', 'llama-3.3-70b-versatile']
-    return {'models': allowed}
+    # Only expose models whose provider credentials are present.
+    available = []
+    for model, provider in MODEL_PROVIDERS.items():
+        key_names = PROVIDER_KEYS[provider]
+        if isinstance(key_names, str):
+            key_names = (key_names,)
+        if any(os.getenv(name) for name in key_names):
+            available.append(model)
+    return {'models': available}
 @router.post('/arena/run', response_model=ArenaResponse)
 async def arena_run(payload: ArenaRequest):
-    return await execute(payload, model=settings.model_name or 'unconfigured')
+    model = settings.model_name
+    if not model or model not in models()['models']:
+        raise HTTPException(503, 'No configured default model is available for /arena/run')
+    return await execute(payload, model=model)
 @router.post('/chat', response_model=ArenaResponse)
 async def chat(payload: ChatRequest, request: Request):
     if payload.model not in models()['models']:

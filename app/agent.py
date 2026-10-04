@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from time import perf_counter
 from pydantic import ValidationError
 
@@ -11,8 +12,32 @@ from app.config import settings
 
 log = logging.getLogger('agent')
 
+# Route each selected model to its owning API. Do not infer the provider from
+# one deployment-wide setting: chat requests may select models from different
+# providers in the same deployment.
+MODEL_PROVIDERS = {
+    'gemini-3.8-flash': 'google',
+    'claude-haiku-4-5-20251001': 'anthropic',
+    'llama-3.1-8b-instant': 'groq',
+    'llama-3.3-70b-versatile': 'groq',
+}
+
+PROVIDER_KEYS = {
+    'google': ('GOOGLE_API_KEY', 'GEMINI_API_KEY'),
+    'anthropic': 'ANTHROPIC_API_KEY',
+    'groq': 'GROQ_API_KEY',
+}
+
 def get_llm(model_name: str):
-    provider = settings.model_provider.lower()
+    provider = MODEL_PROVIDERS.get(model_name)
+    if provider is None:
+        raise ValueError(f'Model is not configured: {model_name}')
+    key_names = PROVIDER_KEYS[provider]
+    if isinstance(key_names, str):
+        key_names = (key_names,)
+    if not any(os.getenv(name) for name in key_names):
+        raise RuntimeError(f'{" or ".join(key_names)} is not configured for model {model_name}')
+
     if provider == 'google':
         from langchain_google_genai import ChatGoogleGenerativeAI
         return ChatGoogleGenerativeAI(model=model_name, temperature=0).with_structured_output(AgentDecision)
@@ -66,10 +91,14 @@ async def run_agent(request, history, model):
                     final_status = 'contract_error'
                     final_response = "Model repeatedly returned invalid schema."
             except Exception as e:
-                errors.append({"step": step, "error": f"Model error: {str(e)}"})
+                # Keep provider details in server logs for diagnosis. API
+                # messages can contain request metadata, so don't return the
+                # raw exception text to a browser client.
+                log.exception('Model API call failed (provider=%s, model=%s)', MODEL_PROVIDERS.get(model), model)
+                errors.append({"step": step, "error": f"Model API call failed for {model}. Check server logs and provider credentials."})
                 stop_reason = 'internal_error'
                 final_status = 'failed'
-                final_response = "Model API failed."
+                final_response = f"Could not call {model}. Check that its provider API key is configured and valid."
                 break
         if not decision:
             break

@@ -5,4 +5,6 @@ pydantic-settings>=2.10,<3
 langchain-core>=1,<2
 httpx>=0.28,<1
 # Add your chosen model integration package and pin tested versions before submission.
-langchain-groq
+langchain-google-genai>=2,<3
+langchain-anthropic>=1,<2
+langchain-groq>=0.3,<1
