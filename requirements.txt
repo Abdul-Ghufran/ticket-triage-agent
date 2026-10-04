@@ -2,9 +2,7 @@ fastapi>=0.115,<1
 uvicorn>=0.34,<1
 pydantic>=2.12,<3
 pydantic-settings>=2.10,<3
-langchain-core>=1,<2
+langchain-core>=0.3.75,<1
 httpx>=0.28,<1
-# Groq is the deployed provider. Google/Anthropic LangChain integrations are
-# intentionally not installed because their current releases conflict with
-# langchain-core 1.x in Render's resolver.
-langchain-groq>=0.3,<1
+# Keep the provider integration and LangChain core on the compatible 0.3 line.
+langchain-groq>=0.3.8,<0.4
