@@ -39,10 +39,16 @@ def get_llm(model_name: str):
         raise RuntimeError(f'{" or ".join(key_names)} is not configured for model {model_name}')
 
     if provider == 'google':
-        from langchain_google_genai import ChatGoogleGenerativeAI
+        try:
+            from langchain_google_genai import ChatGoogleGenerativeAI
+        except ImportError as exc:
+            raise RuntimeError('Google model package is not installed in this deployment') from exc
         return ChatGoogleGenerativeAI(model=model_name, temperature=0).with_structured_output(AgentDecision)
     elif provider == 'anthropic':
-        from langchain_anthropic import ChatAnthropic
+        try:
+            from langchain_anthropic import ChatAnthropic
+        except ImportError as exc:
+            raise RuntimeError('Anthropic model package is not installed in this deployment') from exc
         return ChatAnthropic(model=model_name, temperature=0).with_structured_output(AgentDecision)
     elif provider == 'groq':
         from langchain_groq import ChatGroq

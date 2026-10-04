@@ -4,7 +4,7 @@ pydantic>=2.12,<3
 pydantic-settings>=2.10,<3
 langchain-core>=1,<2
 httpx>=0.28,<1
-# Add your chosen model integration package and pin tested versions before submission.
-langchain-google-genai>=2,<3
-langchain-anthropic>=1,<2
+# Groq is the deployed provider. Google/Anthropic LangChain integrations are
+# intentionally not installed because their current releases conflict with
+# langchain-core 1.x in Render's resolver.
 langchain-groq>=0.3,<1
