@@ -72,6 +72,16 @@ class AgentContractTests(unittest.TestCase):
                 rationale='Done.',
             )
 
+    def test_terminal_clarification_normalizes_provider_tool_shaped_output(self):
+        decision = AgentDecision.model_validate({
+            'status': 'needs_clarification',
+            'action': 'request_clarification',
+            'arguments': {'question': 'Could you provide the ticket ID?'},
+            'rationale': 'Could you provide the ticket ID?',
+        })
+        self.assertEqual(decision.action, 'none')
+        self.assertEqual(decision.arguments, {})
+
     def test_action_arguments_reject_missing_fields_and_extras(self):
         with self.assertRaises(ValidationError):
             GetTicketArguments.model_validate({})
@@ -115,6 +125,30 @@ class AgentContractTests(unittest.TestCase):
 
 
 class AgentExecutionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_or_vague_details_return_clarification_not_contract_error(self):
+        llm = ScriptedLLM([
+            {
+                'status': 'needs_clarification',
+                'action': 'request_clarification',
+                'arguments': {'question': 'Could you provide the ticket ID for this login issue?'},
+                'rationale': 'Could you provide the ticket ID for this login issue?',
+            },
+            {
+                'status': 'needs_clarification',
+                'action': 'request_clarification',
+                'arguments': {'ticket_id': 'T-1004', 'missing_info': 'Describe what is not working.'},
+                'rationale': 'What specifically is not working, and what did you expect to happen?',
+            },
+        ])
+        with patch('app.agent.get_llm', return_value=llm):
+            missing_id = await run_agent(ArenaRequest(task='Please triage this login issue.'), [], MODEL)
+            vague_ticket = await run_agent(ArenaRequest(task='Ticket T-1004 only says it does not work. What is missing?'), [], MODEL)
+        for result in (missing_id, vague_ticket):
+            self.assertEqual(result.status, 'needs_clarification')
+            self.assertEqual(result.stop_reason, 'needs_clarification')
+            self.assertEqual(result.tool_calls, [])
+            self.assertEqual(result.errors, [])
+
     async def test_invalid_tool_arguments_get_one_bounded_repair(self):
         llm = ScriptedLLM([
             decision('continue', 'get_ticket', {}, 'Read the ticket.'),

@@ -68,6 +68,14 @@ class AgentDecision(Contract):
 
     @model_validator(mode='after')
     def terminal_decisions_do_not_call_tools(self):
+        # Models often encode a user-facing clarification as the
+        # request_clarification tool with a `question` argument. A clarification
+        # is a terminal response to the user, though, and does not need a ticket
+        # ID or a database write. Canonicalize that common provider output before
+        # the action-specific tool argument validator runs.
+        if self.status == 'needs_clarification' and self.action != 'none':
+            self.action = 'none'
+            self.arguments = {}
         if self.status != 'continue' and self.action != 'none':
             raise ValueError('Use status=continue when requesting a tool action.')
         if self.action == 'none' and self.arguments:
