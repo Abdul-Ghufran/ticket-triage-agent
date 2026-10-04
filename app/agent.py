@@ -97,6 +97,27 @@ def _parse_model_output(output, metrics: Metrics, model_name: str) -> AgentDecis
         raise OutputParserException('The model did not return a structured decision.')
     return output if isinstance(output, AgentDecision) else AgentDecision.model_validate(output)
 
+def _sparse_ticket_clarification(ticket) -> str | None:
+    """Return a user-facing clarification when a retrieved issue has no detail."""
+    if not isinstance(ticket, dict):
+        return None
+    description = ticket.get('description')
+    if not isinstance(description, str):
+        return None
+    normalized = ' '.join(description.casefold().strip().rstrip('.!?').split())
+    vague_phrases = {
+        'it does not work', "it doesn't work", 'does not work', "doesn't work",
+        'not working', 'broken', 'help', 'issue', 'problem',
+    }
+    if len(normalized) > 20 and normalized not in vague_phrases:
+        return None
+    subject = ticket.get('subject') or ticket.get('id') or 'This ticket'
+    return (
+        f"{subject} does not describe the issue in enough detail. Please provide "
+        "what you were trying to do, what happened instead, steps to reproduce "
+        "it, and any error message or affected device/app."
+    )
+
 async def run_agent(request, history, model):
     state = AgentState()
     observations = []
@@ -181,6 +202,7 @@ async def run_agent(request, history, model):
         outcome = 'exception'
         tool_res = None
         latency = 0
+        clarification_response = None
         
         for attempt in range(1, settings.max_tool_retries + 2):
             tool_start = perf_counter()
@@ -197,6 +219,8 @@ async def run_agent(request, history, model):
                 
             if outcome == 'success':
                 observations.append(f"Action {decision.action} succeeded: {tool_res}")
+                if decision.action == 'get_ticket':
+                    clarification_response = _sparse_ticket_clarification(tool_res)
                 break
             else:
                 observations.append(f"Action {decision.action} failed on attempt {attempt}: {outcome} - {tool_res}")
@@ -208,6 +232,12 @@ async def run_agent(request, history, model):
             stop_reason = 'dependency_failure'
             final_response = f"Failed to execute {decision.action} after {settings.max_tool_retries} retries."
             errors.append({"step": step, "error": f"Tool failure: {tool_res}"})
+            break
+        if clarification_response:
+            final_status = 'needs_clarification'
+            stop_reason = 'needs_clarification'
+            final_response = clarification_response
+            events.append({"step": step, "event": "sparse_ticket_requires_clarification"})
             break
 
     return ArenaResponse(

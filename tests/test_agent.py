@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import ValidationError
 
-from app.agent import _parse_model_output, run_agent
+from app.agent import _parse_model_output, _sparse_ticket_clarification, run_agent
 from app.main import app
 from app.memory import Memory
 from app.models import AgentDecision, ArenaConfig, ArenaRequest, ExternalContext, GetTicketArguments, Metrics
@@ -45,6 +45,15 @@ def decision(status, action='none', arguments=None, rationale='Test decision.'):
 
 
 class AgentContractTests(unittest.TestCase):
+    def test_sparse_ticket_detector_only_flags_vague_short_descriptions(self):
+        self.assertIsNotNone(_sparse_ticket_clarification({
+            'id': 'T-1004', 'subject': 'Vague issue', 'description': "It doesn't work."
+        }))
+        self.assertIsNone(_sparse_ticket_clarification({
+            'id': 'T-1001', 'subject': 'Login issues',
+            'description': "I can't log into my account since the update yesterday. It just spins.",
+        }))
+
     def test_evaluation_case_checks_expected_actions_and_status(self):
         case = {
             'expected': {
@@ -125,6 +134,21 @@ class AgentContractTests(unittest.TestCase):
 
 
 class AgentExecutionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_sparse_ticket_is_ended_as_needs_clarification_without_mutation(self):
+        llm = ScriptedLLM([decision('continue', 'get_ticket', {'ticket_id': 'T-1004'}, 'Read ticket.')])
+        request = ArenaRequest(task='Ticket T-1004 only says it does not work. What information is missing?')
+        sparse_ticket = {'id': 'T-1004', 'subject': 'Vague issue', 'description': "It doesn't work."}
+        with (
+            patch('app.agent.get_llm', return_value=llm),
+            patch('app.agent.execute_tool', new_callable=AsyncMock, return_value=('success', sparse_ticket)),
+        ):
+            result = await run_agent(request, [], MODEL)
+        self.assertEqual(result.status, 'needs_clarification')
+        self.assertEqual(result.stop_reason, 'needs_clarification')
+        self.assertEqual([call.tool for call in result.tool_calls], ['get_ticket'])
+        self.assertIn('what you were trying to do', result.final_response)
+        self.assertIn({'step': 1, 'event': 'sparse_ticket_requires_clarification'}, result.events)
+
     async def test_missing_or_vague_details_return_clarification_not_contract_error(self):
         llm = ScriptedLLM([
             {
